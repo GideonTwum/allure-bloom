@@ -95,6 +95,10 @@ function parseAppointments(
       professional: (professionalId && professionalNames.get(professionalId)) || "Not assigned",
       customerName: text(row.customer_name) ?? "Name not recorded",
       customerPhone: text(row.customer_phone),
+      // list_studio_appointments does not currently return these columns.
+      priceGhs: null,
+      currency: null,
+      paymentState: null,
     })
   }
   return appointments

@@ -12,6 +12,11 @@ const explainPrivacyBoundsChecksum = "cdfd359e5fdd21fed26cb8903b6c7e582fbe6d9118
 const walkInCustomerRescheduleChecksum =
   "8066c9d00440bcb0bdd4a6647da2778ea5b0fb1f65d4e17c4521e7b09ec0aa81"
 
+/** Canonical migration integrity digests are LF content (git blob), not Windows CRLF checkout bytes. */
+function sha256CanonicalLf(sql: string) {
+  return createHash("sha256").update(sql.replace(/\r\n/g, "\n").replace(/\r/g, "\n")).digest("hex")
+}
+
 describe("local migration order", () => {
   it("lists every migration except the obsolete booking foundation", () => {
     const directory = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url))
@@ -34,7 +39,7 @@ describe("local migration order", () => {
     assert.match(sql, /user_id uuid,\s*email text,\s*is_active boolean,\s*branch_id text,\s*branch_name text/)
     assert.doesNotMatch(sql, /\b(grant|revoke|commit|rollback|alter table|drop)\b/i)
     assert.doesNotMatch(sql, /\b(update|insert into|delete from)\s+auth\.users\b/i)
-    assert.equal(createHash("sha256").update(sql).digest("hex"), managerEmailTextChecksum)
+    assert.equal(sha256CanonicalLf(sql), managerEmailTextChecksum)
     assert.equal(localMigrationOrder.at(-4), "20261123120000_admin_list_managers_email_text.sql")
     assert.equal(localMigrationOrder.at(-3), "20261123230000_booking_availability_contract.sql")
     assert.equal(localMigrationOrder.at(-2), "20261124001500_explain_booking_privacy_bounds.sql")
@@ -47,18 +52,18 @@ describe("local migration order", () => {
     assert.match(availability, /explain_booking_availability/)
     assert.doesNotMatch(availability, /create or replace function public\.approve_home_appointment/)
     assert.doesNotMatch(availability, /create or replace function public\.create_home_request/)
-    assert.equal(createHash("sha256").update(availability).digest("hex"), bookingAvailabilityChecksum)
+    assert.equal(sha256CanonicalLf(availability), bookingAvailabilityChecksum)
     const privacy = readFileSync(`${directory}20261124001500_explain_booking_privacy_bounds.sql`, "utf8")
     assert.match(privacy, /private\.explain_booking_slots/)
     assert.match(privacy, /generate_series\(0, 6\)/)
     assert.match(privacy, /return query select 0, null::uuid, null::text, 'unavailable'/)
     assert.doesNotMatch(privacy, /create or replace function public\.create_home_request/)
-    assert.equal(createHash("sha256").update(privacy).digest("hex"), explainPrivacyBoundsChecksum)
+    assert.equal(sha256CanonicalLf(privacy), explainPrivacyBoundsChecksum)
     const reschedule = readFileSync(`${directory}20261126120000_walk_in_customer_reschedule.sql`, "utf8")
     assert.match(reschedule, /reschedule_my_walk_in_appointment/)
     assert.match(reschedule, /walk_in_reschedule_keys/)
     assert.match(reschedule, /allure\.schedule_move_appointment/)
     assert.match(reschedule, /walk_in_rescheduled/)
-    assert.equal(createHash("sha256").update(reschedule).digest("hex"), walkInCustomerRescheduleChecksum)
+    assert.equal(sha256CanonicalLf(reschedule), walkInCustomerRescheduleChecksum)
   })
 })
