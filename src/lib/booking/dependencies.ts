@@ -12,8 +12,10 @@ import type {
 } from "@/lib/booking/types"
 
 /**
- * Staff, times, coverage, and payment stay disconnected.
  * Bookable treatments come from the Supabase catalogue passed into the flow.
+ * Walk-in availability and confirmation are loaded by the booking server,
+ * which uses the signed-in customer rather than a submitted customer id.
+ * A walk-in confirmation also requires the signed-in customer's saved name and phone.
  */
 const professionalRoster: ProfessionalRecord[] = []
 
@@ -94,12 +96,20 @@ export function homeCoverage(
   }
 }
 
-export function accountGate(): AccountGate {
-  return {
-    status: "not_connected",
-    reason:
-      "Sign-in is not connected. An account is required before a request can be sent, and this page cannot sign you in.",
+export function accountGate(signedIn: boolean, profileComplete: boolean): AccountGate {
+  if (!signedIn) {
+    return {
+      status: "signed_out",
+      reason: "Sign in before this visit can be confirmed.",
+    }
   }
+  if (!profileComplete) {
+    return {
+      status: "signed_out",
+      reason: "Add your name and phone before this visit can be confirmed.",
+    }
+  }
+  return { status: "signed_in" }
 }
 
 export function isKnownProfessional(

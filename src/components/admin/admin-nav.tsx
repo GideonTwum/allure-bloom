@@ -11,6 +11,7 @@ export const adminNav = [
   { href: "/admin/branches", label: "Branches" },
   { href: "/admin/professionals", label: "Professionals" },
   { href: "/admin/bookings", label: "Bookings" },
+  { href: "/admin/customers", label: "Customers" },
   { href: "/admin/settings", label: "Settings" },
 ] as const
 

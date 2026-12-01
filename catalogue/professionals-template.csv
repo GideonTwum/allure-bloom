@@ -1,0 +1,2 @@
+# Enter an existing professional id only. This sheet does not create staff. One person has one active studio. Leave the rows empty until management has real staff records.
+professional_id,studio,service_id,qualified,active,listed

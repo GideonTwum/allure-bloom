@@ -31,6 +31,18 @@ export function sortStudios<T extends { id: BranchId }>(studios: T[]) {
   )
 }
 
+export const minimumOfferingPriceGhs = 1
+export const maximumOfferingPriceGhs = 100000
+
+/** Same whole-cedi bounds as admin_save_offering and the appointment snapshot. */
+export function offeringPriceIsBookable(priceGhs: number | null) {
+  return (
+    priceGhs !== null &&
+    priceGhs >= minimumOfferingPriceGhs &&
+    priceGhs <= maximumOfferingPriceGhs
+  )
+}
+
 /**
  * A branch offering can be booked only when the listed treatment is
  * studio-confirmed and that offering is active, bookable, priced, and timed.
@@ -45,8 +57,7 @@ export function branchOfferingIsBookable(
     service.verificationStatus === "studio_confirmed" &&
     offering.isActive &&
     offering.isBookable &&
-    offering.priceGhs !== null &&
-    offering.priceGhs >= 0 &&
+    offeringPriceIsBookable(offering.priceGhs) &&
     offering.durationMinutes !== null &&
     offering.durationMinutes > 0
   )

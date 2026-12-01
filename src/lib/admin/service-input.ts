@@ -144,6 +144,57 @@ export function validateOffering(
   }
 }
 
+export type ConfirmationService = {
+  name: string
+  description: string
+  category: string
+  serviceType: string
+  verificationStatus: VerificationStatus
+}
+
+/**
+ * Confirmation uses the saved catalogue fields. A requested status or studio
+ * is not an input: the outcome is studio_confirmed, or a refusal.
+ */
+export function confirmServiceDecision(input: {
+  role: string
+  service: ConfirmationService
+}):
+  | { ok: true; verificationStatus: "studio_confirmed"; repeated: boolean }
+  | { ok: false; error: string } {
+  if (input.role !== "owner") {
+    return { ok: false, error: "You cannot confirm a treatment." }
+  }
+  const blocker = confirmationBlocker(input.service)
+  if (blocker) return { ok: false, error: blocker }
+  return {
+    ok: true,
+    verificationStatus: "studio_confirmed",
+    repeated: input.service.verificationStatus === "studio_confirmed",
+  }
+}
+
+export function confirmationBlocker(
+  service: Pick<ConfirmationService, "name" | "description" | "category" | "serviceType">,
+) {
+  const result = validateServiceDraft({
+    name: service.name,
+    description: service.description,
+    category: service.category,
+    serviceType: service.serviceType,
+    imageUrl: "",
+    listed: false,
+  })
+  if (result.ok) return null
+  return (
+    result.fieldErrors.name ??
+    result.fieldErrors.description ??
+    result.fieldErrors.category ??
+    result.fieldErrors.serviceType ??
+    "A treatment cannot be confirmed until its details are complete."
+  )
+}
+
 export function canEditCatalogue(role: string) {
   return role === "owner"
 }

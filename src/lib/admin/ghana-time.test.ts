@@ -7,6 +7,7 @@ import {
   civilWeekKey,
   ghanaDate,
   ghanaLocalToUtc,
+  ghanaMonthKey,
   parseCivilDate,
 } from "./ghana-time.ts"
 
@@ -36,5 +37,14 @@ describe("Ghana scheduling dates", () => {
     assert.ok(instant)
     assert.equal(instant?.toISOString(), "2026-11-12T09:00:00.000Z")
     assert.equal(ghanaDate(instant as Date), "2026-11-12")
+  })
+
+  it("exposes a stable Accra month key for external-store snapshots", () => {
+    const morning = new Date("2026-11-24T10:00:00.000Z")
+    const evening = new Date("2026-11-24T23:59:59.999Z")
+    assert.equal(ghanaMonthKey(morning), "2026-10")
+    assert.equal(Object.is(ghanaMonthKey(morning), ghanaMonthKey(evening)), true)
+    assert.equal(ghanaMonthKey(morning).includes("T"), false)
+    assert.equal(ghanaMonthKey(new Date("2026-12-01T00:00:00.000Z")), "2026-11")
   })
 })

@@ -633,6 +633,14 @@ select public._expect(
   'manager listing still works'
 );
 
+select public._expect(
+  public._owner($$
+    select coalesce(bool_and(pg_typeof(email) = 'text'::regtype), false)::text
+    from public.admin_list_managers()
+  $$) = 'true',
+  'listed manager emails have type text'
+);
+
 select public._expect_error(
   '22222222-2222-4222-8222-222222222222',
   $$select public.grant_manager('33333333-3333-4333-8333-333333333333')$$,

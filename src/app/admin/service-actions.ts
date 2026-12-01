@@ -8,6 +8,7 @@ import { readAdminAccess } from "@/lib/admin/session"
 import {
   canEditCatalogue,
   canEditOffering,
+  confirmationBlocker,
   validateOffering,
   validateServiceDraft,
   type FieldErrors,
@@ -17,6 +18,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server"
 export type ServiceActionState = {
   error?: string
   fieldErrors?: FieldErrors
+  message?: string
   saved?: boolean
 }
 
@@ -109,9 +111,86 @@ export async function saveOffering(
   return { saved: true }
 }
 
+export async function confirmService(
+  _state: ServiceActionState,
+  formData: FormData,
+): Promise<ServiceActionState> {
+  const access = await readAdminAccess(null)
+  if (access.status === "signed_out") redirect(loginPath("/admin/services", access.sessionEnded))
+  if (access.status !== "ready" || !canEditCatalogue(access.scope.role)) {
+    return { error: "You cannot confirm a treatment." }
+  }
+
+  const serviceId = text(formData, "serviceId")
+  if (!serviceId) return { error: "That service could not be found." }
+
+  const supabase = await createServerSupabaseClient()
+  const services = await supabase.rpc("admin_list_services")
+  if (services.error) return { error: friendlyError(services.error) }
+  const service = confirmationFacts(services.data, serviceId)
+  if (!service) return { error: "That service could not be found." }
+  const blocker = confirmationBlocker(service)
+  if (blocker) return { error: blocker }
+
+  const confirmed = await supabase.rpc("admin_confirm_service", { target_service: serviceId })
+  if (confirmed.error) return { error: friendlyError(confirmed.error) }
+  refreshCatalogue()
+  return {
+    saved: true,
+    message:
+      service.verificationStatus === "studio_confirmed"
+        ? "This treatment was already confirmed. Its studio offerings were not changed."
+        : "This treatment is confirmed. Its studio offerings were not changed.",
+  }
+}
+
 function text(formData: FormData, key: string) {
   const value = formData.get(key)
   return typeof value === "string" ? value : ""
+}
+
+function confirmationFacts(
+  value: unknown,
+  serviceId: string,
+): {
+  name: string
+  description: string
+  category: string
+  serviceType: string
+  verificationStatus: "publicly_advertised" | "studio_confirmed"
+} | null {
+  if (!Array.isArray(value)) return null
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue
+    const record = item as {
+      id?: unknown
+      name?: unknown
+      description?: unknown
+      category?: unknown
+      service_type?: unknown
+      verification_status?: unknown
+    }
+    if (record.id !== serviceId) continue
+    if (
+      typeof record.name !== "string" ||
+      typeof record.description !== "string" ||
+      typeof record.category !== "string" ||
+      typeof record.service_type !== "string"
+    ) {
+      return null
+    }
+    if (record.verification_status !== "publicly_advertised" && record.verification_status !== "studio_confirmed") {
+      return null
+    }
+    return {
+      name: record.name,
+      description: record.description,
+      category: record.category,
+      serviceType: record.service_type,
+      verificationStatus: record.verification_status,
+    }
+  }
+  return null
 }
 
 function serviceFacts(
@@ -150,6 +229,9 @@ function friendlyError(error: { code?: string; message?: string }) {
     return "An offering needs a price and duration before it can be bookable."
   }
   if (/enter a service name/i.test(message)) return "Enter a service name."
+  if (/enter a service description/i.test(message)) return "Enter a service description."
+  if (/choose a service category/i.test(message)) return "Choose a service category."
+  if (/choose a service type/i.test(message)) return "Choose a service type."
   if (/image path/i.test(message)) return "Enter a site image path or https address."
   return "The service could not be saved."
 }

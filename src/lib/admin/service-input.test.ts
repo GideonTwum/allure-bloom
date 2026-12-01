@@ -1,9 +1,14 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+
 import {
   canEditCatalogue,
   canEditOffering,
+  confirmServiceDecision,
+  confirmationBlocker,
   filterAdminServices,
   serviceIdForName,
   validateOffering,
@@ -140,6 +145,118 @@ describe("validateOffering", () => {
     if (!result.ok) return
     assert.equal(result.value.priceGhs, 180)
     assert.equal(result.value.isBookable, false)
+  })
+})
+
+const readyTreatment = {
+  name: "Mink lash extensions",
+  description: "A publicly advertised lash treatment.",
+  category: "lashes",
+  serviceType: "treatment",
+  verificationStatus: "publicly_advertised" as const,
+}
+
+describe("service confirmation", () => {
+  it("confirms a complete treatment for an owner", () => {
+    const result = confirmServiceDecision({ role: "owner", service: readyTreatment })
+    assert.deepEqual(result, { ok: true, verificationStatus: "studio_confirmed", repeated: false })
+  })
+
+  it("refuses a manager and any requested studio", () => {
+    const result = confirmServiceDecision({ role: "manager", service: readyTreatment })
+    assert.equal(result.ok, false)
+    if (result.ok) return
+    assert.equal(result.error, "You cannot confirm a treatment.")
+    assert.equal(confirmServiceDecision({ role: "customer", service: readyTreatment }).ok, false)
+  })
+
+  it("refuses a treatment with missing or invalid details", () => {
+    const missing = confirmServiceDecision({
+      role: "owner",
+      service: { ...readyTreatment, description: " " },
+    })
+    assert.equal(missing.ok, false)
+    if (missing.ok) return
+    assert.equal(missing.error, "Enter a service description.")
+
+    const invalid = confirmationBlocker({
+      ...readyTreatment,
+      category: "packages",
+      serviceType: "package",
+    })
+    assert.equal(invalid, "Choose a service category.")
+  })
+
+  it("moves an advertised treatment to confirmed and accepts the same request again", () => {
+    const first = confirmServiceDecision({ role: "owner", service: readyTreatment })
+    assert.equal(first.ok, true)
+    if (!first.ok) return
+    const second = confirmServiceDecision({
+      role: "owner",
+      service: { ...readyTreatment, verificationStatus: first.verificationStatus },
+    })
+    assert.deepEqual(second, { ok: true, verificationStatus: "studio_confirmed", repeated: true })
+  })
+
+  it("leaves an incomplete offering unbookable after confirmation", () => {
+    const confirmed = confirmServiceDecision({ role: "owner", service: readyTreatment })
+    assert.equal(confirmed.ok, true)
+    if (!confirmed.ok) return
+    const offering = validateOffering({
+      price: "",
+      duration: "",
+      buffer: "",
+      active: false,
+      bookable: false,
+      verificationStatus: confirmed.verificationStatus,
+      listed: true,
+    })
+    assert.equal(offering.ok, true)
+    if (!offering.ok) return
+    assert.equal(offering.value.isBookable, false)
+    assert.equal(offering.value.priceGhs, null)
+  })
+
+  it("allows booking only after confirmation and a complete offering", () => {
+    const confirmed = confirmServiceDecision({ role: "owner", service: { ...readyTreatment, verificationStatus: "studio_confirmed" } })
+    assert.equal(confirmed.ok, true)
+    if (!confirmed.ok) return
+    const bookable = validateOffering({
+      price: "180",
+      duration: "90",
+      buffer: "15",
+      active: true,
+      bookable: true,
+      verificationStatus: confirmed.verificationStatus,
+      listed: true,
+    })
+    assert.equal(bookable.ok, true)
+    if (!bookable.ok) return
+    assert.equal(bookable.value.isBookable, true)
+
+    const pricedButUnconfirmed = validateOffering({
+      price: "180",
+      duration: "90",
+      buffer: "15",
+      active: true,
+      bookable: true,
+      verificationStatus: "publicly_advertised",
+      listed: true,
+    })
+    assert.equal(pricedButUnconfirmed.ok, false)
+  })
+
+  it("keeps confirmation off studio offerings in the migration", () => {
+    const sql = readFileSync(
+      fileURLToPath(new URL("../../../supabase/migrations/20261116100000_service_confirmation.sql", import.meta.url)),
+      "utf8",
+    )
+    const body = sql.replace(/--.*$/gm, "")
+    assert.match(body, /admin_confirm_service\(target_service text\)/)
+    assert.match(body, /private\.require_active_owner\(\)/)
+    assert.match(body, /verification_status = 'studio_confirmed'/)
+    assert.doesNotMatch(body, /branch_services|is_bookable/)
+    assert.match(body, /grant execute on function public\.admin_confirm_service\(text\) to authenticated/)
   })
 })
 

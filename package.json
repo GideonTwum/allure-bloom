@@ -3,7 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node --experimental-strip-types --import ./src/lib/admin/test-alias.mjs scripts/dev-guard.ts",
+    "dev:staging": "node --experimental-strip-types --import ./src/lib/admin/test-alias.mjs scripts/dev-staging.ts",
+    "dev:production": "node --experimental-strip-types --import ./src/lib/admin/test-alias.mjs scripts/dev-production.ts",
+    "staging:preflight": "node --experimental-strip-types --import ./src/lib/admin/test-alias.mjs scripts/staging-preflight.ts",
+    "staging:migrate": "node --experimental-strip-types --import ./src/lib/admin/test-alias.mjs scripts/staging-migrate.ts",
+    "staging:sql": "node --experimental-strip-types --import ./src/lib/admin/test-alias.mjs scripts/staging-sql.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"

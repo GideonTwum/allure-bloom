@@ -78,6 +78,7 @@
   --espresso: #38231e;
   --cocoa: #745244;
   --beige: #e1cdbb;
+  --site-header-height: 4.75rem;
   --background: var(--cream);
   --foreground: var(--espresso);
   --card: var(--ivory);
@@ -237,6 +238,10 @@ dialog.study::backdrop {
   .animate-marquee-vertical {
     animation: none !important;
   }
+}
+
+html {
+  scroll-padding-top: calc(var(--site-header-height) + 4.5rem);
 }
 
 @media (prefers-reduced-motion: no-preference) {

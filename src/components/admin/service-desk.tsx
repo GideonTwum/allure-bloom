@@ -3,9 +3,9 @@
 import { useRouter } from "next/navigation"
 import { useState, type ReactNode } from "react"
 
-import { saveOffering, saveService, type ServiceActionState } from "@/app/admin/service-actions"
+import { confirmService, saveOffering, saveService, type ServiceActionState } from "@/app/admin/service-actions"
 import type { AdminRole } from "@/lib/admin/access"
-import { filterAdminServices } from "@/lib/admin/service-input"
+import { confirmationBlocker, filterAdminServices } from "@/lib/admin/service-input"
 import type { ManagedOffering, ManagedService } from "@/lib/admin/service-catalogue"
 import { serviceCategories, type ServiceCategoryId } from "@/lib/services/types"
 
@@ -25,13 +25,21 @@ export function ServiceDesk({
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("all")
   const [listing, setListing] = useState<"all" | "listed" | "unlisted">("all")
+  const router = useRouter()
   const [editing, setEditing] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [confirmedIds, setConfirmedIds] = useState<string[]>([])
   const visible = filterAdminServices(services, { search, category, listing })
   const listed = services.filter((service) => service.isListed).length
+  const awaiting = services.filter((service) => confirmationStatus(service, confirmedIds) === "awaiting").length
   const active = offerings.filter((offering) => offering.isActive).length
   const bookable = offerings.filter((offering) => offering.isBookable).length
   const owner = role === "owner"
+  function closeEditor() {
+    setEditing(null)
+    setCreating(false)
+    if (confirmedIds.length > 0) router.refresh()
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
@@ -39,8 +47,8 @@ export function ServiceDesk({
         <div>
           <h1 className="font-heading text-4xl text-espresso">Services</h1>
           <p className="mt-2 text-sm text-cocoa">
-            {services.length} services · {listed} listed · {active} active offerings · {bookable}{" "}
-            bookable
+            {services.length} services · {listed} listed · {awaiting} awaiting confirmation · {active}{" "}
+            active offerings · {bookable} bookable
           </p>
         </div>
         {owner ? (
@@ -112,6 +120,7 @@ export function ServiceDesk({
           {visible.map((service) => {
             const own = offerings.filter((offering) => offering.serviceId === service.id)
             const open = editing === service.id
+            const confirmed = confirmationStatus(service, confirmedIds) === "confirmed"
             return (
               <li key={service.id} className="rounded-2xl border border-border bg-ivory px-4 py-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -120,9 +129,7 @@ export function ServiceDesk({
                     <p className="mt-1 text-sm text-cocoa">
                       {categoryName(service.category)} · {service.serviceType === "addon" ? "Add-on" : "Treatment"} ·{" "}
                       {service.isListed ? "Listed" : "Unlisted"} ·{" "}
-                      {service.verificationStatus === "studio_confirmed"
-                        ? "Studio confirmed"
-                        : "Publicly advertised"}
+                      {confirmed ? "Confirmed" : "Awaiting confirmation"}
                     </p>
                     <p className="mt-2 max-w-3xl text-sm leading-5 text-espresso">{service.description}</p>
                     <p className="mt-1 text-sm text-cocoa">{studioSummary(studios, own)}</p>
@@ -130,8 +137,11 @@ export function ServiceDesk({
                   <button
                     type="button"
                     onClick={() => {
-                      setEditing(open ? null : service.id)
-                      setCreating(false)
+                      if (open) closeEditor()
+                      else {
+                        setEditing(service.id)
+                        setCreating(false)
+                      }
                     }}
                     className="inline-flex h-9 items-center rounded-full border border-border px-3 text-sm text-espresso hover:bg-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso"
                   >
@@ -140,7 +150,25 @@ export function ServiceDesk({
                 </div>
                 {open ? (
                   <div className="mt-4 border-t border-border pt-4">
-                    {owner ? <ServiceForm service={service} onDone={() => setEditing(null)} /> : null}
+                    {owner ? (
+                      <>
+                        <ServiceForm service={service} onDone={closeEditor} />
+                        <ConfirmationPanel
+                          service={service}
+                          confirmed={confirmed}
+                          onConfirmed={() =>
+                            setConfirmedIds((current) =>
+                              current.includes(service.id) ? current : [...current, service.id],
+                            )
+                          }
+                        />
+                      </>
+                    ) : (
+                      <p className="text-sm leading-5 text-cocoa">
+                        An owner confirms the treatment. You can save offerings for your studio. Confirmation
+                        does not make an offering bookable.
+                      </p>
+                    )}
                     <div className="mt-4 grid gap-3 lg:grid-cols-2">
                       {studios.map((studio) => (
                         <OfferingForm
@@ -160,6 +188,52 @@ export function ServiceDesk({
         </ul>
       )}
     </div>
+  )
+}
+
+function ConfirmationPanel({
+  service,
+  confirmed,
+  onConfirmed,
+}: {
+  service: ManagedService
+  confirmed: boolean
+  onConfirmed: () => void
+}) {
+  const blocker = confirmationBlocker(service)
+  return (
+    <section className="mt-4 rounded-xl border border-border bg-cream px-3 py-3">
+      <h3 className="text-sm text-espresso">{confirmed ? "Confirmed" : "Awaiting confirmation"}</h3>
+      <p className="mt-1 text-sm leading-5 text-cocoa">
+        Confirmation reviews the saved name, description, category, and type. It does not set a price,
+        duration, or bookable offering.
+      </p>
+      {blocker ? (
+        <p role="status" className="mt-2 text-sm text-espresso">
+          This treatment cannot be confirmed yet. {blocker}
+        </p>
+      ) : (
+        <ActionForm
+          action={confirmService}
+          onDone={() => undefined}
+          onSaved={onConfirmed}
+          keepOpen
+          submitLabel={confirmed ? "Confirm again" : "Confirm treatment"}
+          pendingLabel="Confirming…"
+        >
+          {(state) => (
+            <>
+              <input type="hidden" name="serviceId" value={service.id} />
+              {state.message ? (
+                <p role="status" className="text-sm text-espresso">
+                  {state.message}
+                </p>
+              ) : null}
+            </>
+          )}
+        </ActionForm>
+      )}
+    </section>
   )
 }
 
@@ -282,12 +356,18 @@ function OfferingForm({
 function ActionForm({
   action,
   onDone,
+  onSaved,
+  keepOpen = false,
   submitLabel,
+  pendingLabel = "Saving…",
   children,
 }: {
   action: (state: ServiceActionState, formData: FormData) => Promise<ServiceActionState>
   onDone: () => void
+  onSaved?: () => void
+  keepOpen?: boolean
   submitLabel: string
+  pendingLabel?: string
   children: (state: ServiceActionState) => ReactNode
 }) {
   const router = useRouter()
@@ -305,8 +385,11 @@ function ActionForm({
         setPending(false)
         setState(result)
         if (result.saved) {
-          router.refresh()
-          onDone()
+          if (keepOpen) onSaved?.()
+          else {
+            router.refresh()
+            onDone()
+          }
         }
       }}
     >
@@ -322,15 +405,17 @@ function ActionForm({
           disabled={pending}
           className="inline-flex h-9 items-center rounded-full bg-espresso px-4 text-sm text-ivory hover:bg-cocoa disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso"
         >
-          {pending ? "Saving…" : submitLabel}
+          {pending ? pendingLabel : submitLabel}
         </button>
-        <button
-          type="button"
-          onClick={onDone}
-          className="inline-flex h-9 items-center rounded-full px-3 text-sm text-cocoa hover:text-espresso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso"
-        >
-          Cancel
-        </button>
+        {keepOpen ? null : (
+          <button
+            type="button"
+            onClick={onDone}
+            className="inline-flex h-9 items-center rounded-full px-3 text-sm text-cocoa hover:text-espresso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso"
+          >
+            Cancel
+          </button>
+        )}
       </div>
     </form>
   )
@@ -385,6 +470,12 @@ function offeringLabel(offering: ManagedOffering) {
   if (offering.isActive) return "Active"
   const missing = offering.priceGhs === null || offering.durationMinutes === null
   return missing ? "Inactive, price or duration unset" : "Inactive"
+}
+
+function confirmationStatus(service: ManagedService, confirmedIds: string[]) {
+  return service.verificationStatus === "studio_confirmed" || confirmedIds.includes(service.id)
+    ? "confirmed"
+    : "awaiting"
 }
 
 function categoryName(id: ServiceCategoryId) {

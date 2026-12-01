@@ -36,19 +36,26 @@ export function AdminShell({
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b border-border/80 bg-cream/95 backdrop-blur-sm">
-          <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
-            <Suspense fallback={null}>
-              <MobileNav />
-            </Suspense>
-            <Link href="/admin" className="font-heading text-2xl text-espresso md:hidden">
-              Studio desk
-            </Link>
-            <p className="hidden text-sm text-cocoa md:block">{adminRoleLabel(role)}</p>
-            <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-col gap-2 px-4 py-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2">
+              <Suspense fallback={null}>
+                <MobileNav />
+              </Suspense>
+              <Link
+                href="/admin"
+                className="font-heading text-xl leading-none text-espresso md:hidden"
+              >
+                Desk
+              </Link>
+              <p className="hidden text-sm text-cocoa md:block">{adminRoleLabel(role)}</p>
+              <div className="ml-auto min-w-0 max-w-[55%]">
+                <AccountMenu email={email} role={role} />
+              </div>
+            </div>
+            <div className="min-w-0 md:ml-auto md:w-auto">
               <Suspense fallback={null}>
                 <BranchSelector role={role} branches={branches} />
               </Suspense>
-              <AccountMenu email={email} role={role} />
             </div>
           </div>
         </header>

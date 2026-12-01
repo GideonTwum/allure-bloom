@@ -42,6 +42,7 @@ export type BookingDraft = {
   professionalId: ProfessionalChoice | null
   date: string | null
   time: string | null
+  startIso: string | null
 }
 
 export type ProfessionalRecord = {
@@ -67,10 +68,9 @@ export type CoverageSnapshot = {
   reason: string
 }
 
-export type AccountGate = {
-  status: "not_connected"
-  reason: string
-}
+export type AccountGate =
+  | { status: "signed_in" }
+  | { status: "signed_out"; reason: string }
 
 export type BookingSubmission = {
   ok: false

@@ -165,6 +165,19 @@ select public._expect_error(
   'enter working hours for every working day'
 );
 
+select public._expect_error(
+  '22222222-2222-4222-8222-222222222222',
+  $$select public.admin_save_weekly_schedule(
+    (select id from person_ids where label = 'ama'),
+    3,
+    'complete',
+    (select jsonb_agg(jsonb_build_object('weekday', day, 'kind', 'shift', 'starts', '09:00', 'ends', '17:00') order by day)
+     from generate_series(1, 7) day),
+    0
+  )$$,
+  'the regular off-day has no working hours'
+);
+
 select public._expect(
   (select count(*) = 0 from public.professional_weekly_schedules),
   'a rejected schedule still has no automatic off-day'

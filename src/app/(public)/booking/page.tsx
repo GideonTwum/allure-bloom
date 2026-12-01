@@ -4,13 +4,16 @@ import type { Metadata } from "next"
 import { BookingExperience } from "@/components/booking/booking-experience"
 import { CatalogueNotice } from "@/components/catalogue/catalogue-notice"
 import { Container } from "@/components/layout/container"
+import { bookableServicesAt } from "@/lib/services/bookable"
+import { professionalsFor, readCustomerSession } from "@/lib/booking/server"
+import { bookingQueryKey } from "@/lib/booking/customer"
 import type { BookingQuery } from "@/lib/booking/types"
 import { serviceRepository } from "@/lib/services/repository"
 
 export const metadata: Metadata = {
   title: "Booking",
   description:
-    "Choose a walk-in studio or home service at Allure Bloom. Nothing on this page reserves an appointment until the studio confirms it.",
+    "Choose a walk-in studio visit at Allure Bloom. A time is confirmed only after the studio calendar accepts it.",
 }
 
 export default function BookingPage({ searchParams }: PageProps<"/booking">) {
@@ -35,12 +38,38 @@ async function BookingSelection({
     branch: text(params.branch),
     service: text(params.service),
   }
-  const catalogue = await serviceRepository.readCatalogue()
+  const [catalogue, session] = await Promise.all([
+    serviceRepository.readCatalogue(),
+    readCustomerSession(),
+  ])
   if (!catalogue.ok) {
     return <CatalogueNotice title="Book an appointment" message={catalogue.message} />
   }
 
-  return <BookingExperience query={query} menu={catalogue.data} />
+  const branch = catalogue.data.studios.find((studio) => studio.id === query.branch)
+  const service = branch
+    ? bookableServicesAt(catalogue.data, branch.id).find((item) => item.slug === query.service)
+    : null
+  const listed =
+    branch && service
+      ? await professionalsFor(branch.id, service.id)
+      : { ok: true as const, professionals: [] }
+
+  return (
+    <BookingExperience
+      key={bookingQueryKey(query)}
+      query={query}
+      menu={catalogue.data}
+      signedIn={session.signedIn}
+      email={session.email}
+      profileComplete={session.profile !== null}
+      greeting={session.profile?.greeting ?? null}
+      fullName={session.profile?.fullName ?? null}
+      phone={session.profile?.phone ?? null}
+      initialProfessionals={listed.ok ? listed.professionals : []}
+      professionalsReady={listed.ok}
+    />
+  )
 }
 
 function BookingFallback() {

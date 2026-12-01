@@ -20,13 +20,13 @@ export function BranchSelector({
   const active = requested ?? (role === "owner" ? "all" : branches[0]?.id)
 
   return (
-    <nav aria-label="Studio" className="flex items-center gap-1">
+    <nav aria-label="Studio" className="flex min-w-0 items-center gap-1">
       <label htmlFor="studio-selector" className="sr-only">
         Studio
       </label>
       <select
         id="studio-selector"
-        className="h-10 max-w-40 rounded-full border border-border bg-ivory px-3 text-sm text-espresso outline-none focus-visible:border-cocoa focus-visible:ring-3 focus-visible:ring-cocoa/30 sm:max-w-none"
+        className="h-10 w-full min-w-0 rounded-full border border-border bg-ivory px-3 text-sm text-espresso outline-none focus-visible:border-cocoa focus-visible:ring-3 focus-visible:ring-cocoa/30 sm:w-auto sm:min-w-40"
         value={
           active === "all" || branches.some((branch) => branch.id === active) ? active : ""
         }

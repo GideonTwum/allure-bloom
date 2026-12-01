@@ -67,37 +67,29 @@ export const appointmentColumns = {
   customerId: "customer_id",
   visitType: "visit_type",
   branchId: "branch_id",
-  serviceId: "service_id",
   professionalId: "professional_id",
-  preferredProfessionalId: "preferred_professional_id",
+  allocation: "allocation",
   startsAt: "starts_at",
   endsAt: "ends_at",
-  priceGhs: "price_ghs",
-  durationMinutes: "duration_minutes",
-  bufferMinutes: "buffer_minutes",
-  holdExpiresAt: "hold_expires_at",
   status: "status",
-  confirmedAt: "confirmed_at",
 } as const
 
-export const homeServiceRequestColumns = {
-  id: "id",
-  customerId: "customer_id",
-  branchId: "branch_id",
+export const appointmentServiceColumns = {
+  appointmentId: "appointment_id",
   serviceId: "service_id",
-  preferredProfessionalId: "preferred_professional_id",
+  serviceName: "service_name",
+  priceGhs: "price_ghs",
+  currency: "currency",
+  durationMinutes: "duration_minutes",
+  bufferMinutes: "buffer_minutes",
+} as const
+
+export const homeVisitColumns = {
+  appointmentId: "appointment_id",
   address: "address",
   landmark: "landmark",
   ghanaPostGps: "ghana_post_gps",
   notes: "notes",
-  startsAt: "starts_at",
-  endsAt: "ends_at",
-  coverageConfirmed: "coverage_confirmed",
-  status: "status",
-  paymentState: "payment_state",
-  appointmentId: "appointment_id",
-  approvedAt: "approved_at",
-  paymentVerifiedAt: "payment_verified_at",
 } as const
 
 export const bookingPolicyColumns = {
@@ -154,52 +146,46 @@ export type ProfessionalServiceRow = {
   service_id: string
 }
 
-export type AppointmentStatus = "requested" | "held" | "confirmed" | "cancelled"
+export type AppointmentStatus =
+  | "draft"
+  | "held"
+  | "pending_approval"
+  | "awaiting_payment"
+  | "confirmed"
+  | "completed"
+  | "cancelled"
+  | "rejected"
+  | "expired"
+  | "no_show"
 
 export type AppointmentRow = {
   id: string
   customer_id: string
   visit_type: string
   branch_id: string
-  service_id: string
   professional_id: string | null
-  preferred_professional_id: string | null
+  allocation: "selected" | "anyone"
   starts_at: string
   ends_at: string
-  price_ghs: number | null
-  duration_minutes: number | null
-  buffer_minutes: number | null
-  hold_expires_at: string | null
-  status: string
-  confirmed_at: string | null
+  status: AppointmentStatus
 }
 
-export type HomeRequestStatus =
-  | "pending_approval"
-  | "awaiting_payment"
-  | "confirmed"
-  | "declined"
-  | "cancelled"
-  | "refund_review"
-
-export type HomeServiceRequestRow = {
-  id: string
-  customer_id: string
-  branch_id: string
+export type AppointmentServiceRow = {
+  appointment_id: string
   service_id: string
-  preferred_professional_id: string | null
+  service_name: string
+  price_ghs: number
+  currency: "GHS"
+  duration_minutes: number
+  buffer_minutes: number
+}
+
+export type HomeVisitRow = {
+  appointment_id: string
   address: string
   landmark: string
   ghana_post_gps: string | null
   notes: string | null
-  starts_at: string
-  ends_at: string
-  coverage_confirmed: boolean
-  status: string
-  payment_state: string
-  appointment_id: string | null
-  approved_at: string | null
-  payment_verified_at: string | null
 }
 
 export type BookingPolicyRow = {
@@ -224,13 +210,17 @@ export type ProfessionalEligibility = {
   serviceId: string
 }
 
-const homeStatusLabels: Record<HomeRequestStatus, string> = {
+const appointmentStatusLabels: Record<AppointmentStatus, string> = {
+  draft: "Draft",
+  held: "Held",
   pending_approval: "Pending approval",
   awaiting_payment: "Awaiting payment",
   confirmed: "Confirmed",
-  declined: "Declined",
+  completed: "Completed",
   cancelled: "Cancelled",
-  refund_review: "Refund review",
+  rejected: "Rejected",
+  expired: "Expired",
+  no_show: "No-show",
 }
 
 export type Studio = {
@@ -501,7 +491,7 @@ export function toProfessionalRecord(
   }
 }
 
-export function toHomeLocation(row: HomeServiceRequestRow): HomeLocation {
+export function toHomeLocation(row: HomeVisitRow): HomeLocation {
   return {
     address: row.address,
     landmark: row.landmark,
@@ -510,8 +500,8 @@ export function toHomeLocation(row: HomeServiceRequestRow): HomeLocation {
   }
 }
 
-export function toHomeStatusLabel(status: HomeRequestStatus) {
-  return homeStatusLabels[status]
+export function toAppointmentStatusLabel(status: AppointmentStatus) {
+  return appointmentStatusLabels[status]
 }
 
 export function toVisitType(value: string): VisitType | null {
@@ -521,24 +511,16 @@ export function toVisitType(value: string): VisitType | null {
 
 export function toAppointmentStatus(value: string): AppointmentStatus | null {
   if (
-    value === "requested" ||
+    value === "draft" ||
     value === "held" ||
-    value === "confirmed" ||
-    value === "cancelled"
-  ) {
-    return value
-  }
-  return null
-}
-
-export function toHomeRequestStatus(value: string): HomeRequestStatus | null {
-  if (
     value === "pending_approval" ||
     value === "awaiting_payment" ||
     value === "confirmed" ||
-    value === "declined" ||
+    value === "completed" ||
     value === "cancelled" ||
-    value === "refund_review"
+    value === "rejected" ||
+    value === "expired" ||
+    value === "no_show"
   ) {
     return value
   }

@@ -1,0 +1,22 @@
+# Management template. Leave price, duration, buffer, active, and bookable blank until the studio confirms them. Accra and Kumasi may differ. This file does not make a treatment bookable.
+service_id,service_name,category,service_type,studio,price_ghs,duration_minutes,buffer_minutes,offering_active,offering_bookable,verification_status,listed
+svc_mink_lash_extensions,Mink lash extensions,lashes,treatment,accra,,,,,,publicly_advertised,yes
+svc_mink_lash_extensions,Mink lash extensions,lashes,treatment,kumasi,,,,,,publicly_advertised,yes
+svc_cat_eye_volume,Cat-eye volume,lashes,treatment,accra,,,,,,publicly_advertised,yes
+svc_cat_eye_volume,Cat-eye volume,lashes,treatment,kumasi,,,,,,publicly_advertised,yes
+svc_wispy_volume,Wispy volume,lashes,treatment,accra,,,,,,publicly_advertised,yes
+svc_wispy_volume,Wispy volume,lashes,treatment,kumasi,,,,,,publicly_advertised,yes
+svc_cat_eye_wispy_volume,Cat-eye wispy volume,lashes,treatment,accra,,,,,,publicly_advertised,yes
+svc_cat_eye_wispy_volume,Cat-eye wispy volume,lashes,treatment,kumasi,,,,,,publicly_advertised,yes
+svc_bottom_lashes,Bottom lashes,lashes,addon,accra,,,,,,publicly_advertised,yes
+svc_bottom_lashes,Bottom lashes,lashes,addon,kumasi,,,,,,publicly_advertised,yes
+svc_microblading,Microblading,brows,treatment,accra,,,,,,publicly_advertised,yes
+svc_microblading,Microblading,brows,treatment,kumasi,,,,,,publicly_advertised,yes
+svc_pedicures,Pedicures,nails,treatment,accra,,,,,,publicly_advertised,yes
+svc_pedicures,Pedicures,nails,treatment,kumasi,,,,,,publicly_advertised,yes
+svc_facials,Facials,spa,treatment,accra,,,,,,publicly_advertised,yes
+svc_facials,Facials,spa,treatment,kumasi,,,,,,publicly_advertised,yes
+svc_waxing,Waxing,spa,treatment,accra,,,,,,publicly_advertised,yes
+svc_waxing,Waxing,spa,treatment,kumasi,,,,,,publicly_advertised,yes
+svc_piercings,Piercings,salon,treatment,accra,,,,,,publicly_advertised,yes
+svc_piercings,Piercings,salon,treatment,kumasi,,,,,,publicly_advertised,yes

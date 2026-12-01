@@ -1,3 +1,5 @@
+import { assertNonProductionPublicTarget } from "@/lib/supabase/runtime-target"
+
 const publicUrlName = "NEXT_PUBLIC_SUPABASE_URL"
 const publicKeyName = "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
 
@@ -16,6 +18,7 @@ export function publicSupabaseConfig(): PublicSupabaseConfig | null {
   if (!isPublishableKey(publishableKey)) {
     throw new Error("The public Supabase key is not a publishable key.")
   }
+  assertNonProductionPublicTarget(url)
   return { url, publishableKey }
 }
 

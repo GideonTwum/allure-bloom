@@ -601,14 +601,96 @@ select public._expect(
   'a destination change cannot carry a new effective date through'
 );
 
-select public._expect_error(
+insert into person_ids (label, id)
+values (
+  'clear',
+  public._as(
+    '11111111-1111-4111-8111-111111111111',
+    $$select public.admin_create_professional(
+      'Clear Mensah', 'Clear', null, null, 'accra', true, false
+    )::text$$
+  )::uuid
+);
+
+insert into transfer_ids (label, id)
+values (
+  'clear',
+  public._as(
+    '11111111-1111-4111-8111-111111111111',
+    format(
+      'select public.admin_create_professional_transfer(%L, %L, %L)::text',
+      (select id from person_ids where label = 'clear'),
+      'kumasi',
+      private.ghana_today()
+    )
+  )::uuid
+);
+
+select public._as(
   '11111111-1111-4111-8111-111111111111',
   format(
-    'select public.admin_activate_professional_transfer(%L, %s)',
-    (select id from transfer_ids where label = 'efua'),
-    (select revision from public.professional_transfers where id = (select id from transfer_ids where label = 'efua'))
+    'select public.admin_submit_professional_transfer(%L, %s)::text',
+    (select id from transfer_ids where label = 'clear'),
+    (select revision from public.professional_transfers where id = (select id from transfer_ids where label = 'clear'))
+  )
+);
+
+select public._as(
+  '33333333-3333-4333-8333-333333333333',
+  format(
+    $sql$select public.admin_save_transfer_schedule(
+      %L, 2, 'complete',
+      (select jsonb_agg(jsonb_build_object('weekday', day, 'kind', 'shift', 'starts', '10:00', 'ends', '16:00') order by day)
+       from generate_series(1, 7) day where day <> 2),
+      0
+    )::text$sql$,
+    (select id from transfer_ids where label = 'clear')
+  )
+);
+
+select public._as(
+  '11111111-1111-4111-8111-111111111111',
+  format(
+    'select public.admin_approve_professional_transfer(%L, %s)::text',
+    (select id from transfer_ids where label = 'clear'),
+    (select revision from public.professional_transfers where id = (select id from transfer_ids where label = 'clear'))
+  )
+);
+
+select public._as(
+  '11111111-1111-4111-8111-111111111111',
+  format(
+    'select public.admin_activate_professional_transfer(%L, %s)::text',
+    (select id from transfer_ids where label = 'clear'),
+    (select revision from public.professional_transfers where id = (select id from transfer_ids where label = 'clear'))
+  )
+);
+
+select public._expect(
+  (
+    select status = 'completed'
+      and activated_by = '11111111-1111-4111-8111-111111111111'
+    from public.professional_transfers
+    where id = (select id from transfer_ids where label = 'clear')
+  )
+  and (
+    select branch_id = 'kumasi' and is_active
+    from public.professional_branch_assignments
+    where professional_id = (select id from person_ids where label = 'clear')
+      and is_active
+  )
+  and (
+    select new_state ->> 'booking_guard' = 'booking_conflicts_checked'
+    from public.professional_transfer_events
+    where transfer_id = (select id from transfer_ids where label = 'clear')
+      and action = 'transfer_activated'
+  )
+  and (
+    select status = 'ready'
+    from public.professional_transfers
+    where id = (select id from transfer_ids where label = 'efua')
   ),
-  'transfer activation is blocked until booking conflicts can be checked'
+  'activation succeeds when the enforced guard finds no booking conflict'
 );
 
 create or replace function private.transfer_booking_conflicts(
@@ -636,16 +718,21 @@ select public._expect_error(
 
 do $$
 begin
-  insert into private.transfer_booking_readiness (mode, integration_id, approved_definition)
-  values (
-    'enforced',
-    'allure_booking_conflict_v1',
-    pg_get_functiondef('private.transfer_booking_conflicts(uuid,text,text,date)'::regprocedure)
-  );
+  update private.transfer_booking_readiness
+  set approved_definition = pg_get_functiondef('private.transfer_booking_conflicts(uuid,text,text,date)'::regprocedure)
+  where singleton;
   raise exception 'an unmarked conflict function was accepted';
 exception
   when check_violation then
-    null;
+    if (
+      select count(*) = 1
+        and bool_and(mode = 'enforced')
+        and bool_and(integration_id = 'allure_booking_conflict_v1')
+        and bool_and(position('allure_booking_ledger_query' in approved_definition) > 0)
+      from private.transfer_booking_readiness
+    ) is not true then
+      raise exception 'an unmarked conflict function changed the readiness singleton';
+    end if;
 end
 $$;
 
@@ -671,11 +758,20 @@ begin
 end;
 $guard$;
 
-insert into private.transfer_booking_readiness (mode, integration_id, approved_definition)
-values (
-  'enforced',
-  'allure_booking_conflict_v1',
-  pg_get_functiondef('private.transfer_booking_conflicts(uuid,text,text,date)'::regprocedure)
+with revised as (
+  update private.transfer_booking_readiness
+  set
+    mode = 'enforced',
+    integration_id = 'allure_booking_conflict_v1',
+    approved_definition = pg_get_functiondef('private.transfer_booking_conflicts(uuid,text,text,date)'::regprocedure)
+  where singleton
+    and mode = 'enforced'
+    and integration_id = 'allure_booking_conflict_v1'
+  returning singleton
+)
+select public._expect(
+  (select count(*) = 1 from revised),
+  'the enforced readiness row records the conflict guard'
 );
 
 select public._expect_error(
@@ -736,7 +832,15 @@ select public._expect_error(
   'transfer activation is blocked until booking conflicts can be checked'
 );
 
-delete from private.transfer_booking_readiness;
+with removed as (
+  delete from private.transfer_booking_readiness
+  where singleton
+  returning singleton
+)
+select public._expect(
+  (select count(*) = 1 from removed),
+  'the readiness singleton is absent only inside this rolled-back test'
+);
 
 select set_config('allure.booking_ready', 'local_pre_booking', true);
 

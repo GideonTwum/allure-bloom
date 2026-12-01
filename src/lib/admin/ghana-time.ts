@@ -71,6 +71,17 @@ export function ghanaDate(instant: Date) {
   return calendarDate(instant, SCHEDULING_TIME_ZONE)
 }
 
+/**
+ * Accra calendar month as `YYYY-M` with a zero-based month index.
+ * Stable for every instant in that Accra month — safe as a useSyncExternalStore snapshot.
+ */
+export function ghanaMonthKey(instant: Date) {
+  const date = ghanaDate(instant)
+  if (!date) return `${instant.getUTCFullYear()}-${instant.getUTCMonth()}`
+  const [year, month] = date.split("-").map(Number)
+  return `${year}-${month - 1}`
+}
+
 export function ghanaLocalToUtc(isoDate: string, time: string) {
   const date = parseCivilDate(isoDate)
   const match = timePattern.exec(time)

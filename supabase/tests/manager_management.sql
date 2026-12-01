@@ -557,4 +557,59 @@ select public._expect(
   'a failed invitation can be retried without restoring access'
 );
 
+select public._expect(
+  public._owner($$
+    select email from public.admin_list_managers()
+    where user_id = '22222222-2222-4222-8222-222222222222'
+  $$) = 'accra.manager@allure.test',
+  'an owner can list a manager email'
+);
+
+select public._expect(
+  public._owner($$
+    select pg_typeof(email)::text from public.admin_list_managers()
+    where user_id = '22222222-2222-4222-8222-222222222222'
+  $$) = 'text',
+  'a listed manager email has type text'
+);
+
+select public._expect(
+  (
+    select count(*) = 1 from public.admin_assignments where role = 'owner' and is_active
+  )
+  and public._owner('select count(*)::text from public.admin_list_managers()')::bigint
+    = (select count(*) from public.admin_assignments where role = 'manager'),
+  'listing returns each manager and leaves the assignments unchanged'
+);
+
+select public._expect_error(
+  '22222222-2222-4222-8222-222222222222',
+  $$select email::text from public.admin_list_managers()$$,
+  'not authorized'
+);
+
+insert into auth.users (id, email)
+values ('77777777-7777-4777-8777-777777777777', 'customer.list@allure.test');
+
+select public._expect_error(
+  '77777777-7777-4777-8777-777777777777',
+  $$select email::text from public.admin_list_managers()$$,
+  'not authorized'
+);
+
+select public._expect(
+  has_function_privilege('authenticated', 'public.admin_list_managers()', 'execute')
+    and not has_function_privilege('anon', 'public.admin_list_managers()', 'execute')
+    and not has_function_privilege('public', 'public.admin_list_managers()', 'execute')
+    and position('security definer' in lower(pg_get_functiondef('public.admin_list_managers()'::regprocedure))) > 0
+    and (
+      select procedure.proconfig = array['search_path=pg_catalog, public, private']::text[]
+      from pg_proc procedure
+      where procedure.oid = 'public.admin_list_managers()'::regprocedure
+    )
+    and position('require_active_owner' in pg_get_functiondef('public.admin_list_managers()'::regprocedure)) > 0
+    and position('account.email::text' in pg_get_functiondef('public.admin_list_managers()'::regprocedure)) > 0,
+  'manager listing keeps its owner check, definer, search path, and grants'
+);
+
 select 'manager management sql tests passed' as result;

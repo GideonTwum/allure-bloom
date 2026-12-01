@@ -1,6 +1,9 @@
 import { Suspense } from "react"
 
-import { ModulePlaceholder, UnauthorizedBranch } from "@/components/admin/admin-shell"
+import { BookingDesk } from "@/components/admin/booking-desk"
+import { UnauthorizedBranch } from "@/components/admin/admin-shell"
+import { visibleBranchIds } from "@/lib/admin/access"
+import { readStudioAppointments } from "@/lib/admin/appointments"
 import { loadDesk, readyDesk } from "@/lib/admin/desk"
 
 export default function BookingsPage({
@@ -24,15 +27,28 @@ async function Bookings({
   if (!access) return null
   if (access.scope.unauthorizedRequest) return <UnauthorizedBranch />
 
+  const branchIds = visibleBranchIds(access.scope)
+  const listed = await readStudioAppointments(branchIds)
+  const studioName = new Map(access.studios.map((studio) => [studio.id, studio.name]))
+
+  if (!listed.ok) {
+    return (
+      <section role="alert" className="mx-auto max-w-3xl rounded-2xl border border-border bg-ivory px-5 py-6">
+        <h1 className="font-heading text-4xl text-espresso">Bookings</h1>
+        <p className="mt-3 text-sm leading-6 text-cocoa">{listed.message}</p>
+      </section>
+    )
+  }
+
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <header>
-        <h1 className="font-heading text-5xl text-espresso">Bookings</h1>
-      </header>
-      <ModulePlaceholder
-        title="Bookings are not available yet"
-        body="Appointments, home requests, and payments are not read by this desk. No booking counts are shown."
-      />
-    </div>
+    <BookingDesk
+      appointments={listed.appointments}
+      studioNames={Object.fromEntries(studioName)}
+      scopeNote={
+        access.scope.role === "owner"
+          ? "Appointments for the studios open on this desk."
+          : "Appointments for this studio. Another studio is not included."
+      }
+    />
   )
 }
