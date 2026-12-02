@@ -54,6 +54,12 @@ export function mapCustomerCancelFailure(databaseMessage: string) {
       message: "That appointment can no longer be cancelled.",
     }
   }
+  if (message.includes("home service cancellation is not available")) {
+    return {
+      code: "closed" as const,
+      message: "Home-service appointments cannot be cancelled here yet. Contact the studio if you still need help.",
+    }
+  }
   return {
     code: "failed" as const,
     message: "The cancellation could not be completed. Check the appointment status before trying again.",

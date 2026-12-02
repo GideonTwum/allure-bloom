@@ -24,4 +24,5 @@ export const localMigrationOrder = [
   "20261123230000_booking_availability_contract.sql",
   "20261124001500_explain_booking_privacy_bounds.sql",
   "20261126120000_walk_in_customer_reschedule.sql",
+  "20261130123600_home_service_security_guards.sql",
 ] as const

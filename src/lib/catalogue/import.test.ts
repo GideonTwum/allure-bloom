@@ -22,8 +22,9 @@ describe("catalogue import", () => {
   })
 
   it("keeps the template aligned with the seeded identifiers", () => {
-    assert.equal(readFileSync(offeringsPath, "utf8"), offeringTemplateCsv())
-    assert.equal(readFileSync(professionalsPath, "utf8"), professionalTemplateCsv())
+    const normalizeEol = (value: string) => value.replace(/\r\n/g, "\n").replace(/\r/g, "\n")
+    assert.equal(normalizeEol(readFileSync(offeringsPath, "utf8")), offeringTemplateCsv())
+    assert.equal(normalizeEol(readFileSync(professionalsPath, "utf8")), professionalTemplateCsv())
   })
 
   it("stores a confirmed price without making it bookable", () => {

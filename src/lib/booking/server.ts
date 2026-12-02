@@ -287,6 +287,16 @@ export async function cancelMyWalkInAppointment(appointmentId: string): Promise<
         ambiguous: false,
       }
     }
+    // Application guard only. The database still refuses home-service rows.
+    const existing = await customerAppointment(appointmentId)
+    if (existing && existing.visitType !== "walk-in") {
+      return {
+        ok: false,
+        message: "home service cancellation is not available",
+        appointment: existing,
+        ambiguous: false,
+      }
+    }
     const { error } = await supabase.rpc("cancel_my_appointment", {
       target_appointment: appointmentId,
     })

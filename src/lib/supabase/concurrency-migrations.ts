@@ -8,6 +8,8 @@ export const bookingAvailabilityChecksum = "b49e6d0bd0c75e4d5499e676471e1c35167d
 export const explainPrivacyBoundsChecksum = "cdfd359e5fdd21fed26cb8903b6c7e582fbe6d91189583740ad0286566ea8cf0"
 export const walkInCustomerRescheduleChecksum =
   "8066c9d00440bcb0bdd4a6647da2778ea5b0fb1f65d4e17c4521e7b09ec0aa81"
+export const homeServiceSecurityGuardsChecksum =
+  "598b88de4d336aa8213d4848db18bc84473a0f387c24903476af5ba8a0b62c61"
 
 const requiredStubParts = [
   "create schema if not exists auth",
@@ -67,12 +69,16 @@ export function verifyApprovedMigrations(files: readonly MigrationFile[]) {
   if (!privacy || privacy.checksum !== explainPrivacyBoundsChecksum) {
     throw new Error("The explain booking privacy bounds migration checksum does not match.")
   }
-  const reschedule = files.at(-1)
-  if (
-    reschedule?.filename !== "20261126120000_walk_in_customer_reschedule.sql"
-    || reschedule.checksum !== walkInCustomerRescheduleChecksum
-  ) {
+  const reschedule = files.find((file) => file.filename === "20261126120000_walk_in_customer_reschedule.sql")
+  if (!reschedule || reschedule.checksum !== walkInCustomerRescheduleChecksum) {
     throw new Error("The walk-in customer reschedule migration checksum does not match.")
+  }
+  const guards = files.at(-1)
+  if (
+    guards?.filename !== "20261130123600_home_service_security_guards.sql"
+    || guards.checksum !== homeServiceSecurityGuardsChecksum
+  ) {
+    throw new Error("The home-service security guards migration checksum does not match.")
   }
   return files
 }

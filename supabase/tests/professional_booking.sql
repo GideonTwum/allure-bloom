@@ -531,8 +531,22 @@ begin
   exception when others then
     got := sqlerrm;
   end;
-  if got is distinct from 'that professional cannot take this appointment' then
+  if got is distinct from 'that time is no longer available' then
     raise exception 'expected second overlap, got %', got;
+  end if;
+  -- Outside working hours with no occupancy (16:30-17:45 against a 17:00 shift end):
+  -- the schedule does not fit, so the professional cannot take it.
+  got := 'no error';
+  begin
+    perform private.reserve_booking(
+      '66666666-6666-4666-8666-666666666666', 'accra', 'svc_mink_lash_extensions',
+      chosen, moment + interval '390 minutes', 'walk-in', null, null, null, null
+    );
+  exception when others then
+    got := sqlerrm;
+  end;
+  if got is distinct from 'that professional cannot take this appointment' then
+    raise exception 'expected outside working hours, got %', got;
   end if;
 end $$;
 
