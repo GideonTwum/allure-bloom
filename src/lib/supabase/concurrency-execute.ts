@@ -24,6 +24,8 @@ const fixtureBudgetMs = 300000
 const fixtureStateReset = `do $allure_harness_reset$
 begin
   perform pg_catalog.set_config('allure.admin_write', null::text, true);
+  perform pg_catalog.set_config('allure.booking_write', null::text, true);
+  perform pg_catalog.set_config('allure.schedule_move_appointment', null::text, true);
   perform pg_catalog.set_config('request.jwt.claims', null::text, true);
   perform pg_catalog.set_config('request.jwt.claim.sub', null::text, true);
   perform pg_catalog.set_config('request.jwt.claim.role', null::text, true);
