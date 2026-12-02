@@ -11,6 +11,8 @@ const bookingAvailabilityChecksum = "b49e6d0bd0c75e4d5499e676471e1c35167d0e8f035
 const explainPrivacyBoundsChecksum = "cdfd359e5fdd21fed26cb8903b6c7e582fbe6d91189583740ad0286566ea8cf0"
 const walkInCustomerRescheduleChecksum =
   "8066c9d00440bcb0bdd4a6647da2778ea5b0fb1f65d4e17c4521e7b09ec0aa81"
+const homeServiceSecurityGuardsChecksum =
+  "598b88de4d336aa8213d4848db18bc84473a0f387c24903476af5ba8a0b62c61"
 
 /** Canonical migration integrity digests are LF content (git blob), not Windows CRLF checkout bytes. */
 function sha256CanonicalLf(sql: string) {
@@ -40,11 +42,12 @@ describe("local migration order", () => {
     assert.doesNotMatch(sql, /\b(grant|revoke|commit|rollback|alter table|drop)\b/i)
     assert.doesNotMatch(sql, /\b(update|insert into|delete from)\s+auth\.users\b/i)
     assert.equal(sha256CanonicalLf(sql), managerEmailTextChecksum)
-    assert.equal(localMigrationOrder.at(-4), "20261123120000_admin_list_managers_email_text.sql")
-    assert.equal(localMigrationOrder.at(-3), "20261123230000_booking_availability_contract.sql")
-    assert.equal(localMigrationOrder.at(-2), "20261124001500_explain_booking_privacy_bounds.sql")
-    assert.equal(localMigrationOrder.at(-1), "20261126120000_walk_in_customer_reschedule.sql")
-    assert.equal(localMigrationOrder.length, 22)
+    assert.equal(localMigrationOrder.at(-5), "20261123120000_admin_list_managers_email_text.sql")
+    assert.equal(localMigrationOrder.at(-4), "20261123230000_booking_availability_contract.sql")
+    assert.equal(localMigrationOrder.at(-3), "20261124001500_explain_booking_privacy_bounds.sql")
+    assert.equal(localMigrationOrder.at(-2), "20261126120000_walk_in_customer_reschedule.sql")
+    assert.equal(localMigrationOrder.at(-1), "20261130123600_home_service_security_guards.sql")
+    assert.equal(localMigrationOrder.length, 23)
     assert.equal(localMigrationOrder.includes(obsoleteBookingFoundation), false)
     const availability = readFileSync(`${directory}20261123230000_booking_availability_contract.sql`, "utf8")
     assert.match(availability, /that time is no longer available/)
@@ -65,5 +68,11 @@ describe("local migration order", () => {
     assert.match(reschedule, /allure\.schedule_move_appointment/)
     assert.match(reschedule, /walk_in_rescheduled/)
     assert.equal(sha256CanonicalLf(reschedule), walkInCustomerRescheduleChecksum)
+    const guards = readFileSync(`${directory}20261130123600_home_service_security_guards.sql`, "utf8")
+    assert.match(guards, /home service cancellation is not available/)
+    assert.match(guards, /home service requests cannot use the generic reservation path/)
+    assert.match(guards, /visit_type is distinct from 'walk-in'/)
+    assert.doesNotMatch(guards, /grant execute on function public\.create_home_request/i)
+    assert.equal(sha256CanonicalLf(guards), homeServiceSecurityGuardsChecksum)
   })
 })

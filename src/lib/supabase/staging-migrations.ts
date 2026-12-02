@@ -81,8 +81,14 @@ export type MigrationSession = {
   close(): Promise<void>
 }
 
+/**
+ * Migration integrity digests are LF-canonical (git blob bytes), not Windows CRLF
+ * checkout bytes. Normalization applies only to the digest input; callers keep their
+ * original SQL string for execution.
+ */
 export function checksumSql(sql: string) {
-  return createHash("sha256").update(sql).digest("hex")
+  const canonical = sql.replace(/\r\n/g, "\n").replace(/\r/g, "\n")
+  return createHash("sha256").update(canonical).digest("hex")
 }
 
 /**

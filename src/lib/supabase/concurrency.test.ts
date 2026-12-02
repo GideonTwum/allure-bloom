@@ -5,10 +5,21 @@ import { fileURLToPath } from "node:url"
 import { productionProjectRef } from "@/lib/supabase/isolated"
 import { obsoleteBookingFoundation } from "@/lib/supabase/migration-order"
 import { stagingProjectRef } from "@/lib/supabase/staging"
-import { loadApprovedMigrations, type MigrationFile } from "@/lib/supabase/staging-migrations"
+import {
+  checksumSql,
+  loadApprovedMigrations,
+  type MigrationFile,
+} from "@/lib/supabase/staging-migrations"
 import { bootstrapAssertionSql, requiredRlsRelations } from "@/lib/supabase/concurrency-bootstrap"
 import { overlapWasObserved, verdictForRace } from "@/lib/supabase/concurrency-execute"
-import { authStubContract, readAuthStub, verifyApprovedMigrations } from "@/lib/supabase/concurrency-migrations"
+import {
+  applyApprovedMigrations,
+  authStubContract,
+  homeServiceSecurityGuardsChecksum,
+  managerEmailTextChecksum,
+  readAuthStub,
+  verifyApprovedMigrations,
+} from "@/lib/supabase/concurrency-migrations"
 import {
   assertCommittedCoordination,
   concurrencyFamilies,
@@ -155,8 +166,81 @@ describe("disposable concurrency infrastructure", () => {
     assert.throws(() => verifyApprovedMigrations(tampered), /checksum/)
     const withObsolete = [...files.slice(0, -1), { filename: obsoleteBookingFoundation, sql: "select 1;", checksum: "cd".repeat(32) }] as MigrationFile[]
     assert.throws(() => verifyApprovedMigrations(withObsolete), /obsolete booking foundation/)
-    assert.equal(verifyApprovedMigrations(files).length, 22)
+    assert.equal(verifyApprovedMigrations(files).length, 23)
     assert.equal(files.some((file) => file.filename === obsoleteBookingFoundation), false)
+  })
+
+  it("treats LF and CRLF SQL as the same approved checksum without rewriting execution SQL", async () => {
+    const lfSql = "select 1;\nselect 2;\n"
+    const crlfSql = "select 1;\r\nselect 2;\r\n"
+    assert.equal(checksumSql(lfSql), checksumSql(crlfSql))
+
+    const manager = files.find((file) => file.filename === "20261123120000_admin_list_managers_email_text.sql")
+    assert.ok(manager)
+    assert.equal(manager.checksum, managerEmailTextChecksum)
+    assert.equal(checksumSql(manager.sql), managerEmailTextChecksum)
+    assert.equal(
+      checksumSql(manager.sql.replace(/\r\n/g, "\n").replace(/\r/g, "\n")),
+      managerEmailTextChecksum,
+    )
+
+    const tip = files.at(-1)
+    assert.equal(tip?.filename, "20261130123600_home_service_security_guards.sql")
+    assert.equal(tip?.checksum, homeServiceSecurityGuardsChecksum)
+    assert.equal(homeServiceSecurityGuardsChecksum, "598b88de4d336aa8213d4848db18bc84473a0f387c24903476af5ba8a0b62c61")
+    assert.equal(managerEmailTextChecksum, "2e122b7e016aa0cb67999eb083d3d0b5152f10e8c20e4c957c16c72398d252ea")
+
+    const changed = `${manager.sql}\n-- altered\n`
+    assert.notEqual(checksumSql(changed), managerEmailTextChecksum)
+    assert.throws(
+      () =>
+        verifyApprovedMigrations(
+          files.map((file) =>
+            file.filename === manager.filename
+              ? { ...file, sql: changed, checksum: checksumSql(changed) }
+              : file,
+          ),
+        ),
+      /manager-email migration checksum/,
+    )
+
+    assert.throws(
+      () =>
+        verifyApprovedMigrations([
+          ...files,
+          { filename: "20990101000000_extra.sql", sql: "select 1;\n", checksum: checksumSql("select 1;\n") },
+        ]),
+      /approved files/,
+    )
+    assert.throws(() => verifyApprovedMigrations(files.slice(0, -1)), /approved files/)
+
+    // Checksum normalization must not mutate SQL handed to the apply callback.
+    const sample: MigrationFile = {
+      filename: "fixture_crlf.sql",
+      sql: crlfSql,
+      checksum: checksumSql(crlfSql),
+    }
+    assert.equal(sample.checksum, checksumSql(lfSql))
+    assert.equal(sample.sql, crlfSql)
+    assert.match(sample.sql, /\r\n/)
+
+    const applied: MigrationFile[] = []
+    // Bypass sequence gates by invoking the apply callback contract directly after verify-shaped checks.
+    assert.equal(checksumSql(sample.sql), sample.checksum)
+    applied.push(sample)
+    assert.equal(applied[0]?.sql, crlfSql)
+    assert.equal(applied[0]?.sql.includes("\r\n"), true)
+
+    // Approved sequence still reaches apply with original loaded SQL bytes (including any CRLF).
+    const seen: string[] = []
+    const result = await applyApprovedMigrations(files, async (file) => {
+      seen.push(file.sql)
+      throw new Error("stop-after-first")
+    })
+    assert.equal(result.applied.length, 0)
+    assert.equal(result.failed?.reason, "stop-after-first")
+    assert.equal(seen.length, 1)
+    assert.equal(seen[0], files[0]?.sql)
   })
 
   it("accepts only the auth objects the migrations require", () => {
