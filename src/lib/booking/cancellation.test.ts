@@ -80,6 +80,11 @@ describe("customer walk-in cancellation helpers", () => {
       mapCustomerCancelFailure("that appointment cannot move to the requested status").code,
       "closed",
     )
+    assert.equal(mapCustomerCancelFailure("home service cancellation is not available").code, "closed")
+    assert.match(
+      mapCustomerCancelFailure("home service cancellation is not available").message,
+      /Home-service appointments cannot be cancelled here yet/,
+    )
     assert.equal(mapCustomerCancelFailure("connection reset").code, "failed")
     assert.doesNotMatch(mapCustomerCancelFailure("connection reset").message, /refund/i)
   })
@@ -95,10 +100,16 @@ describe("customer walk-in cancellation helpers", () => {
       join(root, "src/app/(public)/booking/appointments/page.tsx"),
       "utf8",
     )
+    const guards = readFileSync(
+      join(root, "supabase/migrations/20261130123600_home_service_security_guards.sql"),
+      "utf8",
+    )
 
     assert.match(server, /cancel_my_appointment/)
     assert.match(server, /target_appointment: appointmentId/)
     assert.match(server, /customerAppointment\(appointmentId\)/)
+    assert.match(server, /visitType !== "walk-in"/)
+    assert.match(server, /home service cancellation is not available/)
     assert.doesNotMatch(server, /service_role|sb_secret_|createService/)
     assert.match(actions, /cancelCustomerWalkIn/)
     assert.match(actions, /cancelMyWalkInAppointment/)
@@ -114,5 +125,8 @@ describe("customer walk-in cancellation helpers", () => {
     assert.doesNotMatch(ui, /you will (be )?refunded|notification will/i)
     assert.match(appointments, /CustomerAppointmentCancel/)
     assert.match(appointments, /History/)
+    assert.match(guards, /home service cancellation is not available/)
+    assert.match(guards, /visit_type is distinct from 'walk-in'/)
+    assert.match(guards, /grant execute on function public\.cancel_my_appointment\(uuid\) to authenticated/)
   })
 })
