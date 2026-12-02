@@ -5,7 +5,12 @@ import { productionProjectRef } from "@/lib/supabase/isolated"
 import { localMigrationOrder } from "@/lib/supabase/migration-order"
 import { stagingProjectRef } from "@/lib/supabase/staging"
 import { deferredHomeRuns, walkInLaunchRuns, type SqlDatabaseRun } from "@/lib/supabase/sql-suites"
-import { checksumSql, stagingDatabaseTarget, type MigrationFile } from "@/lib/supabase/staging-migrations"
+import {
+  checksumSql,
+  ledgerChecksumAccepted,
+  stagingDatabaseTarget,
+  type MigrationFile,
+} from "@/lib/supabase/staging-migrations"
 
 /** Single-session launch files. Each one runs in its own transaction and is rolled back. */
 export const rollbackSuiteOrder = [
@@ -49,6 +54,9 @@ export type SqlBaseline = {
   helperRelations: string[]
   grants: GrantGrant[]
 }
+
+/** SQL is needed to accept a pinned historical CRLF ledger row. Without it only the LF digest passes. */
+export type ApprovedMigration = Pick<MigrationFile, "filename" | "checksum"> & { sql?: string }
 
 export type HarnessReport = {
   ready: boolean
@@ -256,7 +264,7 @@ export async function executeRollbackFile(session: SqlQuerySession, file: Rollba
 
 export async function runRollbackPlan(input: {
   files: RollbackFile[]
-  approved: Pick<MigrationFile, "filename" | "checksum">[]
+  approved: ApprovedMigration[]
   readBaseline: () => Promise<SqlBaseline>
   session: SqlQuerySession
 }): Promise<HarnessReport> {
@@ -316,7 +324,7 @@ export async function runRollbackPlan(input: {
 
 export function baselineBlocker(
   baseline: SqlBaseline,
-  approved: Pick<MigrationFile, "filename" | "checksum">[],
+  approved: ApprovedMigration[],
 ) {
   if (baseline.databaseName !== "postgres") return "Staging SQL tests require the postgres database."
   const identity = `${baseline.currentUser} ${baseline.sessionUser} ${baseline.databaseName}`
@@ -331,7 +339,10 @@ export function baselineBlocker(
   if (approved.map((file) => file.filename).join("\n") !== localMigrationOrder.join("\n")) {
     return "The approved migration list is not the staging sequence."
   }
-  if (baseline.ledger.map((row) => `${row.filename}:${row.checksum}`).join("\n") !== approved.map((file) => `${file.filename}:${file.checksum}`).join("\n")) {
+  if (
+    baseline.ledger.length !== approved.length ||
+    !approved.every((file, index) => ledgerChecksumAccepted(baseline.ledger[index], file))
+  ) {
     return `Staging migration ledger does not match the ${expectedVersions.length} approved files.`
   }
   return null
@@ -350,8 +361,12 @@ export function baselineDrift(before: SqlBaseline, after: SqlBaseline) {
   return null
 }
 
-export function approvedChecksums(files: MigrationFile[]) {
-  return files.map((file) => ({ filename: file.filename, checksum: file.checksum || checksumSql(file.sql) }))
+export function approvedChecksums(files: MigrationFile[]): ApprovedMigration[] {
+  return files.map((file) => ({
+    filename: file.filename,
+    checksum: file.checksum || checksumSql(file.sql),
+    sql: file.sql,
+  }))
 }
 
 export function catalogSql() {

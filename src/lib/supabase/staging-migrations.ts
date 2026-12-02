@@ -92,6 +92,77 @@ export function checksumSql(sql: string) {
 }
 
 /**
+ * Closed list. These eight staging ledger rows were recorded from CRLF files before
+ * digests became LF-canonical. Both digests are pinned, never computed from the
+ * current file. New migrations must record the LF digest; do not add entries.
+ */
+export const historicalCrlfLedgerChecksums = [
+  {
+    filename: "20261103000000_service_catalogue.sql",
+    ledgerCrlfSha256: "376479527adf067962f8d4337a0fcabb59ca412563c0610f9f4e246206c324a4",
+    approvedLfSha256: "6c23c3ee7a8b80679919aeda5f9d004d0d8c474ab6242e443c2b098ec048f6e7",
+  },
+  {
+    filename: "20261106100000_branch_configuration.sql",
+    ledgerCrlfSha256: "e84eff8cbebbb37f0e590a5de945a6d8e9418c4d19f233aedbdeccbdb905c272",
+    approvedLfSha256: "169b0d9af1fa2347171c3f2b1e5fc268294c4f566ba8f54ecbbfc397f02364d0",
+  },
+  {
+    filename: "20261106103000_admin_access.sql",
+    ledgerCrlfSha256: "2ce095a32192767667f0d951ff8aa8c72ca364d1d835b76489ca53453264d258",
+    approvedLfSha256: "9ec79984428bdce228281d4384792f363ed5c6279c9c977625fa2cf26d30bb0c",
+  },
+  {
+    filename: "20261106104500_service_management.sql",
+    ledgerCrlfSha256: "d16db6b20dd7a02963714cb913ce00f7cdf846611bfaa8f2f2816c678d5f6ef1",
+    approvedLfSha256: "fb7bb038ed61b2b938c728cfe251873d0a46d9ee998407ffa1ad87886f1978fc",
+  },
+  {
+    filename: "20261111090922_professional_transfers.sql",
+    ledgerCrlfSha256: "025a45c4947daca5cff8069e6bf4c42f971fed913a8eb097d0c39c71b03de8c5",
+    approvedLfSha256: "eb3fa0db624ba68f5db00c4612c2ba43e74e0a8a0eaa3ae8b56344afd49faf10",
+  },
+  {
+    filename: "20261111135940_shared_booking_foundation.sql",
+    ledgerCrlfSha256: "9149b0ec7968322183da9665dff336d0e3eadd89913a7e7823f9ad7eda8f663c",
+    approvedLfSha256: "aa4c04d51b58042e7e568be9bb902e38260f77260862e2fdb3b049b710a6d00c",
+  },
+  {
+    filename: "20261111144820_home_service_approval_reservation.sql",
+    ledgerCrlfSha256: "94883459e04c9e6870f833233cb13a6423555349b7c58bae88be96a73169f1ea",
+    approvedLfSha256: "e9488fbe9287c4c5731fcadc7103a28feb1a1b2d0302696ab5aae3d527b22dd8",
+  },
+  {
+    filename: "20261111151305_walk_in_booking_confirmation.sql",
+    ledgerCrlfSha256: "8bde54bf72eca0377af2071fba2134a4685476236d5523ee4a8bcbeb6e834b65",
+    approvedLfSha256: "d2252b4e4aad7673040fcc16e5a7e126f326832c2c3b14579bcb3c2017ffa24a",
+  },
+] as const
+
+/**
+ * The one rule for comparing a ledger row with its approved file. The LF digest is
+ * accepted. A CRLF digest is accepted only for a pinned historical row whose file
+ * still has the approved content. Everything else, including missing SQL, is refused.
+ */
+export function ledgerChecksumAccepted(
+  row: Pick<LedgerRow, "filename" | "checksum">,
+  file: Pick<MigrationFile, "filename" | "checksum"> & { sql?: string },
+) {
+  if (row.filename !== file.filename) return false
+  if (!(localMigrationOrder as readonly string[]).includes(file.filename)) return false
+  if (row.checksum === file.checksum) return true
+  const pinned = historicalCrlfLedgerChecksums.find((entry) => entry.filename === file.filename)
+  if (!pinned || file.sql === undefined) return false
+  const crlfSql = file.sql.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n/g, "\r\n")
+  return (
+    row.checksum === pinned.ledgerCrlfSha256 &&
+    file.checksum === pinned.approvedLfSha256 &&
+    checksumSql(file.sql) === pinned.approvedLfSha256 &&
+    createHash("sha256").update(crlfSql).digest("hex") === pinned.ledgerCrlfSha256
+  )
+}
+
+/**
  * The database URL that will actually be opened. A session variable is not consulted.
  * DATABASE_URL and other inherited names are not arguments and cannot be substituted.
  */
@@ -559,7 +630,7 @@ function sequenceState(files: MigrationFile[], ledger: LedgerRow[]) {
     if (!file || row.filename !== file.filename) {
       return { blocked: "The staging ledger is not a prefix of the approved sequence.", completed: index }
     }
-    if (row.checksum !== file.checksum) {
+    if (!ledgerChecksumAccepted(row, file)) {
       return { blocked: `The checksum for ${row.filename} does not match the approved file.`, completed: index }
     }
   }
